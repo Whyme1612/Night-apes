@@ -33,17 +33,18 @@ function box(w,h,d,color,x,y,z) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), new THREE.MeshLambertMaterial({color}));
   m.position.set(x,y,z); scene.add(m); return m;
 }
-box(24,.2,24,0x2f3d3a,0,-.1,0);
-scene.add(new THREE.GridHelper(24,24,0x52665f,0x445650));
+box(24,.2,24,0x8d7b62,0,-.1,0);
+scene.add(new THREE.GridHelper(24,24,0x6e5f4a,0x7a6a54));
 const solids = [
   [24,4,.5,0,-12], [24,4,.5,0,12], [.5,4,24,-12,0], [.5,4,24,12,0],
-  [2,1,2,-4,-3], [2,1.8,2,5,-5], [3,1,1.5,3,4], [2,2.4,2,-6,6], [1.5,1,4,-8,-6]
+  [2,1,1,-4,-3], [2,1.8,.8,5,-5], [1.2,1,.8,3,4], [1.5,2.4,.8,-6,6], [3,1,1.2,-8,-6],
+  ...[-3,0,3].flatMap(x => [-.5,2.5,6].map(z => [1.2,.75,.8,x*1.3,z+1]))
 ].map(([w,h,d,x,z]) => {
-  box(w,h,d,0x6b5a49,x,h/2,z);
+  box(w,h,d,h>3 ? 0xb9c9a8 : 0x9a6b3f,x,h/2,z);
   return new THREE.Box3(new V(x-w/2,0,z-d/2), new V(x+w/2,h,z+d/2));
 });
 
-const gold = [[-4,1.2,-3],[5,2,-5],[3,1.2,4],[-6,2.6,6],[9,.3,8]].map(p => box(.4,.15,.2,0xffd34d,...p));
+const gold = [[-4,1.15,-3],[5,1.95,-5],[3,1.15,4],[-6,2.55,6],[9,.3,8]].map(p => box(.4,.15,.2,0xffd34d,...p));
 gold.forEach(g => g.material.emissive.set(0x664400));
 const door = box(1.6,2.6,.2,0x7a2e2e,0,1.3,-11.7);
 
@@ -54,17 +55,30 @@ for (const b of solids) {
     new THREE.LineBasicMaterial({color:0x2a1f17}));
   b.getCenter(edge.position); scene.add(edge);
 }
-for (const s of [-1,1]) {
-  box(.15,.15,23,0x5d7078,s*11.6,3.2,0);
-  box(23,.15,.15,0x8a4b32,0,2.8,s*11.6);
-  for (let z=-8; z<=8; z+=4) box(.4,4,.4,0x3d3a38,s*11.6,2,z);
+// Classroom: chalkboard, chairs, posters, clock and books
+box(8,2.2,.1,0x1f4a37,-6,2,-11.7);
+const chalk = document.createElement('canvas');
+chalk.width = 1024; chalk.height = 256;
+const c2 = chalk.getContext('2d');
+c2.fillStyle = '#e8f0e8'; c2.font = '70px cursive';
+c2.fillText('Class is never over...', 60, 110);
+c2.fillText('2 + 2 = 5      A B C', 60, 210);
+const writing = new THREE.Mesh(new THREE.PlaneGeometry(7.6,1.9),
+  new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(chalk), transparent:true}));
+writing.position.set(-6,2,-11.6); scene.add(writing);
+for (const x of [-3.9,0,3.9]) for (const z of [.5,3.5,7]) {
+  box(.5,.08,.5,0x2f5d8a,x,.45,z+.7);
+  box(.5,.5,.08,0x2f5d8a,x,.75,z+.95);
 }
-for (let z=-8; z<=8; z+=4) box(24,.25,.3,0x3a2a1e,0,4.2,z);
-for (let i=0;i<80;i++) {
-  const r = box(.08+Math.random()*.15,.05,.08+Math.random()*.15,0x555a52,
-    Math.random()*22-11,.02,Math.random()*22-11);
-  r.rotation.y = Math.random()*3;
+const colors = [0xc0392b,0x2e86c1,0xf1c40f,0x27ae60];
+for (let i=0;i<8;i++) box(.1,1,1.3,colors[i%4],i%2 ? 11.7 : -11.7,2,-8+Math.floor(i/2)*5);
+for (let i=0;i<14;i++) {
+  box(.18,.4,.3,colors[i%4],4.15+i*.13,2,-5);
 }
+const face = new THREE.Mesh(new THREE.CircleGeometry(.6,24), new THREE.MeshBasicMaterial({color:0xf5f1e6}));
+face.position.set(5,3,-11.7); scene.add(face);
+box(.07,.45,.05,0x111111,5,3.2,-11.65);
+box(.35,.07,.05,0x111111,5.15,3,-11.65);
 const lamps = [[-6,-6],[6,-6],[-6,6],[6,6]].map(([x,z]) => {
   box(.04,1,.04,0x222222,x,3.7,z);
   const bulb = new THREE.Mesh(new THREE.SphereGeometry(.18), new THREE.MeshBasicMaterial({color:0xffc978}));
