@@ -15,6 +15,7 @@ button{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);width:80%;
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const V = THREE.Vector3;
+const DROP = 0.5; // metres the player is lowered
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0d1b22);
 scene.fog = new THREE.Fog(0x0d1b22, 4, 22);
@@ -83,7 +84,7 @@ function say(t) {
 const vel = new V(), head = new V(), pos = new V(), near = new V();
 let got = 0, over = '', grace = 8;
 function reset() {
-  rig.position.set(-camera.position.x, 0, -camera.position.z);
+  rig.position.set(-camera.position.x, -DROP, -camera.position.z);
   vel.set(0,0,0); got = 0; over = ''; grace = 8;
   monster.position.set(0,0,10);
   gold.forEach(g => g.visible = true);
@@ -121,11 +122,11 @@ renderer.setAnimationLoop(() => {
       near.set(head.x, b.max.y, head.z); b.clampPoint(near, near);
       const dx = head.x-near.x, dz = head.z-near.z, d = Math.hypot(dx,dz);
       if (d >= .25) continue;
-      if (rig.position.y > b.max.y - .35) ground = Math.max(ground, b.max.y);
+      if (rig.position.y + DROP > b.max.y - .35) ground = Math.max(ground, b.max.y);
       else if (d > 0) { rig.position.x += dx/d*(.25-d); rig.position.z += dz/d*(.25-d); }
     }
-    if (rig.position.y <= ground) {
-      rig.position.y = ground; vel.y = Math.max(0, vel.y);
+    if (rig.position.y <= ground - DROP) {
+      rig.position.y = ground - DROP; vel.y = Math.max(0, vel.y);
       if (!touching) { vel.x *= .85; vel.z *= .85; }
     }
     if (got === 5) door.material.color.set(0x2fbf71);
@@ -136,7 +137,7 @@ renderer.setAnimationLoop(() => {
       const step = Math.min(d, (.8 + got*.2)*dt);
       if (d > .01) { monster.position.x += dx/d*step; monster.position.z += dz/d*step; }
       monster.rotation.y = Math.atan2(dx,dz);
-      if (d < .8 && rig.position.y < .8) over = 'Caught! Pull trigger to retry';
+      if (d < .8 && rig.position.y + DROP < .8) over = 'Caught! Pull trigger to retry';
     }
     if (got === 5 && head.z < -11 && Math.abs(head.x) < 1) over = 'You escaped! Pull trigger to replay';
     say(over || (grace > 0 ? 'Push the floor with your hands to move' :
