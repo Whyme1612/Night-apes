@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Night Ape VR</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#0d1b22;font-family:system-ui,sans-serif}
+canvas{display:block}
+button{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);width:80%;max-width:320px;padding:14px;border:0;border-radius:99px;background:#f2b84b;color:#0d1b22;font-size:18px;font-weight:700}
+</style>
+</head>
+<body>
+<button id="vr" disabled>Open in a VR headset to play</button>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const V = THREE.Vector3;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0d1b22);
+scene.fog = new THREE.Fog(0x0d1b22, 4, 22);
+const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, .05, 60);
+camera.position.y = 1.4;
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true;
+document.body.appendChild(renderer.domElement);
+const rig = new THREE.Group();
+rig.add(camera); scene.add(rig);
+scene.add(new THREE.HemisphereLight(0xaaccdd, 0x221a14, 1));
+
+function box(w,h,d,color,x,y,z) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), new THREE.MeshLambertMaterial({color}));
+  m.position.set(x,y,z); scene.add(m); return m;
+}
+box(24,.2,24,0x2f3d3a,0,-.1,0);
+scene.add(new THREE.GridHelper(24,24,0x52665f,0x445650));
+const solids = [
+  [24,4,.5,0,-12], [24,4,.5,0,12], [.5,4,24,-12,0], [.5,4,24,12,0],
+  [2,1,2,-4,-3], [2,1.8,2,5,-5], [3,1,1.5,3,4], [2,2.4,2,-6,6], [1.5,1,4,-8,-6]
+].map(([w,h,d,x,z]) => {
+  box(w,h,d,0x6b5a49,x,h/2,z);
+  return new THREE.Box3(new V(x-w/2,0,z-d/2), new V(x+w/2,h,z+d/2));
+});
+
+const gold = [[-4,1.2,-3],[5,2,-5],[3,1.2,4],[-6,2.6,6],[9,.3,8]].map(p => box(.4,.15,.2,0xffd34d,...p));
+gold.forEach(g => g.material.emissive.set(0x664400));
+const door = box(1.6,2.6,.2,0x7a2e2e,0,1.3,-11.7);
+
+const monster = new THREE.Group();
+const body = new THREE.Mesh(new THREE.SphereGeometry(.6,12,10), new THREE.MeshLambertMaterial({color:0x08080a}));
+body.position.y = .9; monster.add(body);
+for (const x of [-.2,.2]) {
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(.08), new THREE.MeshBasicMaterial({color:0xff2222, fog:false}));
+  eye.position.set(x,1.05,.55); monster.add(eye);
+}
+scene.add(monster);
+
+const fur = new THREE.MeshLambertMaterial({color:0x8a5a35});
+const hands = [0,1].map(i => {
+  const c = renderer.xr.getController(i);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(.11,10,8), fur);
+  c.addEventListener('selectstart', () => { if (over) reset(); });
+  rig.add(c); scene.add(mesh);
+  return {c, mesh, prev:null};
+});
+
+const board = document.createElement('canvas');
+board.width = 1024; board.height = 128;
+const ctx = board.getContext('2d');
+const tex = new THREE.CanvasTexture(board);
+tex.minFilter = THREE.LinearFilter;
+const hud = new THREE.Mesh(new THREE.PlaneGeometry(1.2,.15),
+  new THREE.MeshBasicMaterial({map:tex, transparent:true, depthTest:false, fog:false}));
+hud.position.set(0,.3,-1.4); hud.renderOrder = 1; camera.add(hud);
+let shown = '';
+function say(t) {
+  if (t === shown) return;
+  shown = t; ctx.clearRect(0,0,1024,128);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 52px system-ui'; ctx.textAlign = 'center';
+  ctx.fillText(t,512,80,1000); tex.needsUpdate = true;
+}
+
+const vel = new V(), head = new V(), pos = new V(), near = new V();
+let got = 0, over = '', grace = 8;
+function reset() {
+  rig.position.set(-camera.position.x, 0, -camera.position.z);
+  vel.set(0,0,0); got = 0; over = ''; grace = 8;
+  monster.position.set(0,0,10);
+  gold.forEach(g => g.visible = true);
+  door.material.color.set(0x7a2e2e);
+  hands.forEach(h => h.prev = null);
+}
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.max(.001, Math.min(clock.getDelta(), .05));
+  if (renderer.xr.isPresenting && !over) {
+    rig.updateMatrixWorld(true);
+    camera.getWorldPosition(head);
+    const move = new V(); let touching = 0;
+    for (const h of hands) {
+      // Longer-than-life arms, like an ape
+      h.c.getWorldPosition(pos).sub(head).multiplyScalar(1.6).add(head);
+      h.mesh.position.copy(pos);
+      const rel = pos.clone().sub(rig.position);
+      const touch = pos.y < .12 || solids.some(b => b.distanceToPoint(pos) < .11);
+      if (touch && h.prev) { move.add(h.prev).sub(rel); touching++; }
+      h.prev = rel;
+      for (const g of gold) if (g.visible && g.position.distanceTo(pos) < .35) { g.visible = false; got++; }
+    }
+    if (touching) {
+      move.divideScalar(touching);
+      vel.copy(move).divideScalar(dt).multiplyScalar(1.15).clampLength(0,6);
+    } else {
+      vel.y -= 9.8*dt;
+      move.copy(vel).multiplyScalar(dt);
+    }
+    rig.position.add(move); head.add(move);
+    let ground = 0;
+    for (const b of solids) {
+      near.set(head.x, b.max.y, head.z); b.clampPoint(near, near);
+      const dx = head.x-near.x, dz = head.z-near.z, d = Math.hypot(dx,dz);
+      if (d >= .25) continue;
+      if (rig.position.y > b.max.y - .35) ground = Math.max(ground, b.max.y);
+      else if (d > 0) { rig.position.x += dx/d*(.25-d); rig.position.z += dz/d*(.25-d); }
+    }
+    if (rig.position.y <= ground) {
+      rig.position.y = ground; vel.y = Math.max(0, vel.y);
+      if (!touching) { vel.x *= .85; vel.z *= .85; }
+    }
+    if (got === 5) door.material.color.set(0x2fbf71);
+
+    grace -= dt;
+    const dx = head.x-monster.position.x, dz = head.z-monster.position.z, d = Math.hypot(dx,dz);
+    if (grace < 0) {
+      const step = Math.min(d, (.8 + got*.2)*dt);
+      if (d > .01) { monster.position.x += dx/d*step; monster.position.z += dz/d*step; }
+      monster.rotation.y = Math.atan2(dx,dz);
+      if (d < .8 && rig.position.y < .8) over = 'Caught! Pull trigger to retry';
+    }
+    if (got === 5 && head.z < -11 && Math.abs(head.x) < 1) over = 'You escaped! Pull trigger to replay';
+    say(over || (grace > 0 ? 'Push the floor with your hands to move' :
+      got < 5 ? `Gold ${got}/5. Climb to escape the monster` : 'Get to the green door!'));
+  }
+  renderer.render(scene, camera);
+});
+reset();
+
+addEventListener('resize', () => {
+  if (renderer.xr.isPresenting) return;
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+const btn = document.getElementById('vr');
+if (navigator.xr) navigator.xr.isSessionSupported('immersive-vr').then(ok => {
+  if (ok) { btn.disabled = false; btn.textContent = 'Play in VR'; }
+}).catch(() => {});
+btn.onclick = async () => {
+  try {
+    const session = await navigator.xr.requestSession('immersive-vr', {requiredFeatures:['local-floor']});
+    await renderer.xr.setSession(session);
+    btn.hidden = true;
+    setTimeout(reset, 500);
+    session.addEventListener('end', () => btn.hidden = false);
+  } catch (e) { btn.textContent = 'VR could not start. Try again'; }
+};
+</script>
+</body>
+</html>
