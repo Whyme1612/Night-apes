@@ -158,10 +158,10 @@ const hands = [0,1].map(i => {
   piece(.035,.045,.1,fur,side*.095,-.01,-.02).rotation.y = -side*.6;
   piece(.1,.1,.18,fur,0,0,.15);
   const turn = new THREE.Group();
-  turn.rotation.y = Math.PI/2; // positive turns the hands left
+  turn.rotation.y = 0; // 0 is straight, positive turns left
   turn.add(...mesh.children);
   mesh.add(turn);
-  c.addEventListener('selectstart', () => { if (over) reset(); });
+  c.addEventListener('selectstart', () => { if (over && scareTime <= 0) reset(); });
   rig.add(c); scene.add(mesh);
   return {c, mesh, prev:null};
 });
@@ -180,6 +180,28 @@ function say(t) {
   shown = t; ctx.clearRect(0,0,1024,128);
   ctx.fillStyle = '#fff'; ctx.font = 'bold 52px system-ui'; ctx.textAlign = 'center';
   ctx.fillText(t,512,80,1000); tex.needsUpdate = true;
+}
+
+// Jumpscare: a close-up monster and a screech
+const scare = monster.clone();
+scare.scale.setScalar(.8); scare.position.set(0,-.75,-.95); scare.rotation.set(0,0,0);
+scare.visible = false; camera.add(scare);
+let audio, scareTime = 0;
+function screech() {
+  scareTime = 1.4;
+  if (!audio) return;
+  const now = audio.currentTime, gain = audio.createGain();
+  gain.gain.setValueAtTime(.25, now);
+  gain.gain.exponentialRampToValueAtTime(.001, now+1.2);
+  gain.connect(audio.destination);
+  for (const f of [220,233,880]) {
+    const o = audio.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(f, now);
+    o.frequency.exponentialRampToValueAtTime(f*2.5, now+.25);
+    o.frequency.exponentialRampToValueAtTime(f/2, now+1.2);
+    o.connect(gain); o.start(now); o.stop(now+1.2);
+  }
 }
 
 const vel = new V(), head = new V(), pos = new V(), near = new V();
@@ -246,11 +268,14 @@ renderer.setAnimationLoop(() => {
       monster.rotation.y = Math.atan2(dx,dz);
     }
     const reach = Math.hypot(head.x-monster.position.x, head.z-monster.position.z);
-    if (!inLobby && reach < .8 && rig.position.y + DROP < .8) over = 'Caught! Pull trigger to retry';
+    if (!inLobby && reach < .8 && rig.position.y + DROP < .8) { over = 'Caught! Pull trigger to retry'; screech(); }
     if (got === 5) over = 'Congrats! Pull trigger to play again';
     say(over || (inLobby ? `Safe in the lobby. Gold ${got}/5` : `Run! Gold ${got}/5`));
   }
   const t = clock.elapsedTime;
+  scareTime -= dt;
+  scare.visible = scareTime > 0;
+  if (scare.visible) scare.position.x = Math.sin(t*60)*.03;
   arms.forEach((a,i) => a.rotation.x = -.6 + Math.sin(t*5 + i*Math.PI)*.5);
   lamps.forEach((l,i) => l.intensity = .9 + Math.sin(t*9+i*2)*Math.sin(t*4+i)*.35);
   renderer.render(scene, camera);
@@ -269,6 +294,8 @@ if (navigator.xr) navigator.xr.isSessionSupported('immersive-vr').then(ok => {
   if (ok) { btn.disabled = false; btn.textContent = 'Play in VR'; }
 }).catch(() => {});
 btn.onclick = async () => {
+  audio = audio || new AudioContext();
+  audio.resume();
   try {
     const session = await navigator.xr.requestSession('immersive-vr', {requiredFeatures:['local-floor']});
     await renderer.xr.setSession(session);
