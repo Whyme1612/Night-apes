@@ -37,7 +37,7 @@ box(24,.2,24,0x8d7b62,0,-.1,0);
 scene.add(new THREE.GridHelper(24,24,0x6e5f4a,0x7a6a54));
 const solids = [
   [24,4,.5,0,-12], [24,4,.5,0,12], [.5,4,24,-12,0], [.5,4,24,12,0],
-  [2,1,1,-4,-3], [2,1.8,.8,5,-5], [1.2,1,.8,3,4], [1.5,2.4,.8,-6,6], [3,1,1.2,-8,-6],
+  [2,1,1,-4,-3], [2,1.8,.8,5,-5], [1.2,1,.8,3,4], [1.5,2.4,.8,-6,6], [3,1,1.2,-8,-6], [10,4,.4,-7,8], [10,4,.4,7,8], [1,.7,1,-6,10.5], [1,1.3,1,-7.2,10.5],
   ...[-3,0,3].flatMap(x => [-.5,2.5,6].map(z => [1.2,.75,.8,x*1.3,z+1]))
 ].map(([w,h,d,x,z]) => {
   box(w,h,d,h>3 ? 0xb9c9a8 : 0x9a6b3f,x,h/2,z);
@@ -91,8 +91,27 @@ for (const x of [-1,1]) box(.25,2.9,.35,0x222222,x,1.45,-11.65);
 box(2.25,.25,.35,0x222222,0,2.9,-11.65);
 
 // Lobby barrier: players pass through, the monster cannot
-for (let x=-11; x<=11; x+=2) box(.12,2,.12,0x35e0ff,x,1,8).material.emissive.set(0x126a80);
-for (const y of [1.3,2]) box(23,.06,.06,0x35e0ff,0,y,8).material.emissive.set(0x126a80);
+for (let x=-1.8; x<=1.8; x+=.6) box(.07,2.4,.07,0x35e0ff,x,1.2,8).material.emissive.set(0x126a80);
+box(4,1.6,.4,0xb9c9a8,0,3.2,8);
+function sign(lines,w,x,y,z) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#3b2616'; g.fillRect(0,0,512,256);
+  g.fillStyle = '#ffd98a'; g.font = 'bold 48px system-ui'; g.textAlign = 'center';
+  lines.forEach((t,i) => g.fillText(t,256,80+i*70,480));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w,w/2),
+    new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c)}));
+  m.position.set(x,y,z); scene.add(m); return m;
+}
+sign(['DANGER','Monster ahead'],2.4,0,3.1,8.22);
+sign(['LOBBY','Grab 5 gold bars','Go through the blue bars'],3,0,2,11.7).rotation.y = Math.PI;
+sign(['HOW TO MOVE','Push off the floor','Climb on things'],2.4,4.5,1.8,11.7).rotation.y = Math.PI;
+box(5,.02,2.6,0x7a2e3a,0,.01,10);
+box(2.4,.45,.8,0x2f6b4f,6,.23,10.8);
+box(2.4,.7,.2,0x2f6b4f,6,.7,11.25);
+const lobbyLight = new THREE.PointLight(0xffe0b0, 1, 9);
+lobbyLight.position.set(0,3.4,10); scene.add(lobbyLight);
 const monster = new THREE.Group();
 const body = new THREE.Mesh(new THREE.SphereGeometry(.6,12,10), new THREE.MeshLambertMaterial({color:0x08080a}));
 body.position.y = .9; monster.add(body);
@@ -138,6 +157,10 @@ const hands = [0,1].map(i => {
   const side = i ? -1 : 1; // thumbs point inward
   piece(.035,.045,.1,fur,side*.095,-.01,-.02).rotation.y = -side*.6;
   piece(.1,.1,.18,fur,0,0,.15);
+  const turn = new THREE.Group();
+  turn.rotation.y = Math.PI/2; // positive turns the hands left
+  turn.add(...mesh.children);
+  mesh.add(turn);
   c.addEventListener('selectstart', () => { if (over) reset(); });
   rig.add(c); scene.add(mesh);
   return {c, mesh, prev:null};
